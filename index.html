@@ -1,0 +1,597 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#080d12">
+<title>GRAFFITI CITY VR — Meta Quest 3</title>
+<style>
+  :root{color-scheme:dark;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+  *{box-sizing:border-box}
+  html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080d12;color:#eef4f7}
+  #game{position:fixed;inset:0;display:block;width:100%;height:100%;z-index:0}
+  #startScreen{position:fixed;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;padding:24px;background:radial-gradient(ellipse at 50% 20%,rgba(24,48,62,.92),rgba(5,10,15,.98) 68%)}
+  .panel{width:min(680px,100%);padding:30px;border:1px solid rgba(130,190,210,.24);border-radius:24px;background:rgba(8,17,24,.93);box-shadow:0 22px 90px rgba(0,0,0,.5)}
+  .eyebrow{font-size:11px;letter-spacing:.28em;color:#8fb3c0;font-weight:800}
+  h1{margin:9px 0 5px;font-size:clamp(31px,6vw,58px);line-height:.98;letter-spacing:-.055em}
+  h1 span{color:#f35c9a}
+  .sub{color:#9eafb8;line-height:1.5;margin:12px 0 22px;max-width:570px}
+  #checkStatus{padding:13px 14px;border-radius:12px;background:#111f28;color:#c7d6dd;font-size:14px;line-height:1.45;min-height:46px}
+  .progress{height:5px;background:#1b2b34;border-radius:9px;overflow:hidden;margin-top:12px}
+  #loadBar{height:100%;width:0;background:linear-gradient(90deg,#20c5ac,#f35c9a);transition:width .2s}
+  #startButton{width:100%;margin-top:17px;border:0;border-radius:14px;padding:16px 18px;background:linear-gradient(100deg,#ef4f91,#fa7c4f);color:white;font-weight:850;font-size:16px;letter-spacing:.02em;cursor:pointer}
+  #startButton:disabled{cursor:wait;opacity:.42;filter:grayscale(.6)}
+  .foot{font-size:11px;color:#748793;line-height:1.55;margin-top:15px}
+  #desktopHelp{display:none;position:fixed;z-index:3;left:18px;top:18px;max-width:340px;padding:12px 14px;background:rgba(5,12,17,.78);border:1px solid #38505c;border-radius:12px;color:#c4d2d9;font-size:12px;line-height:1.45;pointer-events:none}
+  #toolbox{display:none;position:fixed;z-index:3;right:18px;top:18px;width:260px;padding:13px;background:rgba(5,12,17,.82);border:1px solid #38505c;border-radius:14px;backdrop-filter:blur(8px)}
+  #toolbox h3{margin:0 0 9px;font-size:12px;letter-spacing:.14em;color:#adc3cd}
+  #swatches{display:grid;grid-template-columns:repeat(8,1fr);gap:5px;margin-bottom:12px}
+  .swatch{height:24px;border:2px solid rgba(255,255,255,.28);border-radius:50%;padding:0;cursor:pointer}
+  .swatch.selected{outline:2px solid white;outline-offset:2px}
+  #capSelect{width:100%;background:#14242d;color:#eaf2f4;border:1px solid #3c5664;border-radius:8px;padding:8px}
+  #toolStatus{font-size:11px;color:#aac0c9;margin-top:9px;line-height:1.4}
+  #exitHint{position:fixed;z-index:3;bottom:15px;left:50%;transform:translateX(-50%);padding:8px 12px;border-radius:10px;background:rgba(0,0,0,.45);color:#b9c8ce;font-size:11px;pointer-events:none;display:none;white-space:nowrap}
+  @media(max-width:600px){.panel{padding:22px}.foot{font-size:10px}#toolbox{right:8px;top:8px;width:220px}#desktopHelp{left:8px;top:8px}}
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="startScreen">
+  <div class="panel">
+    <div class="eyebrow">IMMERSIVE STREET ART SIMULATOR</div>
+    <h1>GRAFFITI <span>CITY</span></h1>
+    <div class="sub">VR-граффити в твоём 3D-городе. Осматривайся на 360°, ходи стиком правого контроллера, выбирай краску и оставляй круглые аэрозольные следы на поверхностях.</div>
+    <div id="checkStatus">Проверяю поддержку Meta Quest / WebXR…</div>
+    <div class="progress"><div id="loadBar"></div></div>
+    <button id="startButton" disabled>ЗАГРУЗКА ГОРОДА…</button>
+    <div class="foot">Для VR открой эту страницу в Meta Quest Browser по HTTPS. Браузер требует нажатия кнопки для входа в 3D-сеанс. На компьютере доступен режим проверки клавиатурой и мышью.</div>
+  </div>
+</div>
+<div id="desktopHelp">ПК: WASD — ходьба · мышь — обзор 360° · B — взять/убрать баллон · удерживай R и двигай мышью 5 секунд — встряхивание · F — распыление · 1–8 — цвет · Q/E — тип кэпа</div>
+<div id="toolbox">
+  <h3>ЦВЕТ КРАСКИ</h3>
+  <div id="swatches"></div>
+  <h3>ТИП КЭПА</h3>
+  <select id="capSelect">
+    <option value="rose">Роза Fat Cap</option>
+    <option value="banana">Банана Fat Cap</option>
+    <option value="fat">Fat Cap</option>
+    <option value="skinny">Skinny Cap</option>
+    <option value="ultra">Ultra Skinny</option>
+    <option value="calligraphy">Calligraphy Cap</option>
+  </select>
+  <div id="toolStatus">Баллон не взят</div>
+</div>
+<div id="exitHint">B — баллон · A — распыление · тряси баллон 5 секунд · левый курок — выбор на панели</div>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Octree } from 'three/addons/math/Octree.js';
+import { Capsule } from 'three/addons/math/Capsule.js';
+import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
+
+const $ = (id) => document.getElementById(id);
+const startScreen = $('startScreen');
+const statusEl = $('checkStatus');
+const startButton = $('startButton');
+const loadBar = $('loadBar');
+const colors = [
+  {name:'Белый',hex:'#f4f4ee'}, {name:'Чёрный',hex:'#17191d'},
+  {name:'Красный',hex:'#ef333b'}, {name:'Оранжевый',hex:'#ff812f'},
+  {name:'Жёлтый',hex:'#ffe33b'}, {name:'Зелёный',hex:'#27c96f'},
+  {name:'Синий',hex:'#277df4'}, {name:'Розовый',hex:'#ed4da5'}
+];
+const caps = [
+  {id:'rose',name:'Роза Fat Cap',label:'ROSE FAT',width:.29,depth:.12},
+  {id:'banana',name:'Банана Fat Cap',label:'BANANA',width:.24,depth:.105},
+  {id:'fat',name:'Fat Cap',label:'FAT CAP',width:.19,depth:.09},
+  {id:'skinny',name:'Skinny Cap',label:'SKINNY',width:.085,depth:.065},
+  {id:'ultra',name:'Ultra Skinny',label:'ULTRA',width:.048,depth:.05},
+  {id:'calligraphy',name:'Calligraphy Cap',label:'CALLIG.',width:.145,depth:.08}
+];
+let selectedColor = 0;
+let selectedCap = 0;
+let canEquipped = false;
+let shakeProgress = 0;
+let isVR = false;
+let xrSupported = false;
+let mapReady = false;
+let worldReady = false;
+let desktopMode = false;
+let city = null;
+let cityMeshes = [];
+let mapBounds = new THREE.Box3();
+let lastSprayAt = 0;
+let lastHudAt = 0;
+let snapCooldown = 0;
+let leftTriggerPrev = false;
+let rightBPrev = false;
+let rightAPrev = false;
+let lastShakePulse = 0;
+let previousHandPos = null;
+let previousHandVelocity = new THREE.Vector3();
+let audioContext = null;
+let hissGain = null;
+let hissSource = null;
+const decals = [];
+const particles = [];
+const keys = new Set();
+const clock = new THREE.Clock();
+const worldOctree = new Octree();
+const playerVelocity = new THREE.Vector3();
+const playerDirection = new THREE.Vector3();
+const up = new THREE.Vector3(0,1,0);
+const tempV = new THREE.Vector3();
+const tempQ = new THREE.Quaternion();
+const sprayRaycaster = new THREE.Raycaster();
+const uiRaycaster = new THREE.Raycaster();
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x98b4c7);
+scene.fog = new THREE.Fog(0x98b4c7, 430, 1450);
+const camera = new THREE.PerspectiveCamera(72, window.innerWidth/window.innerHeight, .04, 1900);
+camera.position.set(0,1.65,0);
+camera.rotation.order = 'YXZ';
+const rig = new THREE.Group();
+scene.add(rig);
+rig.add(camera);
+scene.add(new THREE.HemisphereLight(0xd9edff,0x65584a,1.55));
+const sun = new THREE.DirectionalLight(0xfff1d8,2.15);
+sun.position.set(-260,520,180);
+scene.add(sun);
+const fill = new THREE.DirectionalLight(0x9ec8ff,.48);
+fill.position.set(280,150,-340);
+scene.add(fill);
+
+const renderer = new THREE.WebGLRenderer({canvas:$('game'),antialias:true,alpha:false,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.35));
+renderer.setSize(window.innerWidth,window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.xr.enabled = true;
+renderer.xr.setReferenceSpaceType('local-floor');
+renderer.xr.setFramebufferScaleFactor(.9);
+renderer.shadowMap.enabled = false;
+renderer.setAnimationLoop(animate);
+
+const loader = new GLTFLoader();
+const spawnPosition = new THREE.Vector3(-729.4,.12,173.5);
+rig.position.copy(spawnPosition);
+let playerCollider = new Capsule(new THREE.Vector3(0,.47,0),new THREE.Vector3(0,1.47,0),.35);
+let playerOnFloor = false;
+
+const controller0 = renderer.xr.getController(0);
+const controller1 = renderer.xr.getController(1);
+const grip0 = renderer.xr.getControllerGrip(0);
+const grip1 = renderer.xr.getControllerGrip(1);
+rig.add(controller0,controller1,grip0,grip1);
+let leftController = controller0;
+let rightController = controller1;
+let leftGrip = grip0;
+let rightGrip = grip1;
+for (const [controller,grip] of [[controller0,grip0],[controller1,grip1]]) {
+  controller.addEventListener('connected',(event)=>{
+    const handedness = event.data?.handedness;
+    if (handedness === 'left') { leftController=controller; leftGrip=grip; }
+    if (handedness === 'right') { rightController=controller; rightGrip=grip; if (canGroup) rightGrip.add(canGroup); }
+  });
+  controller.addEventListener('disconnected',()=>{});
+}
+
+// Баллон собирается из простых PBR-деталей и крепится к правой руке.
+const canGroup = new THREE.Group();
+canGroup.visible = false;
+canGroup.position.set(.025,-.035,-.13);
+canGroup.rotation.x = -Math.PI/2;
+const canMetal = new THREE.MeshStandardMaterial({color:0xd7dce0,metalness:.82,roughness:.24});
+const darkMetal = new THREE.MeshStandardMaterial({color:0x242a2e,metalness:.55,roughness:.32});
+const canBody = new THREE.Mesh(new THREE.CylinderGeometry(.039,.044,.205,28,1,false),canMetal);
+canBody.castShadow=false; canBody.receiveShadow=false; canGroup.add(canBody);
+const canBase = new THREE.Mesh(new THREE.CylinderGeometry(.043,.043,.012,28),darkMetal); canBase.position.y=-.105; canGroup.add(canBase);
+const canTop = new THREE.Mesh(new THREE.CylinderGeometry(.030,.039,.026,28),darkMetal); canTop.position.y=.113; canGroup.add(canTop);
+const canRing = new THREE.Mesh(new THREE.TorusGeometry(.035,.004,8,28),new THREE.MeshStandardMaterial({color:0xeeeeee,metalness:.9,roughness:.2})); canRing.rotation.x=Math.PI/2;canRing.position.y=.105;canGroup.add(canRing);
+const nozzle = new THREE.Group(); nozzle.position.set(0,.13,0); canGroup.add(nozzle);
+const nozzleBase = new THREE.Mesh(new THREE.CylinderGeometry(.012,.018,.025,16),darkMetal); nozzleBase.position.y=.004; nozzle.add(nozzleBase);
+const nozzleHead = new THREE.Mesh(new THREE.SphereGeometry(.009,12,8),new THREE.MeshStandardMaterial({color:0xe9e9e9,metalness:.5,roughness:.3})); nozzleHead.position.set(0,.017,0); nozzle.add(nozzleHead);
+const canLabel = new THREE.Mesh(new THREE.CylinderGeometry(.0445,.0445,.09,28,1,true),new THREE.MeshStandardMaterial({color:0xf04e9a,metalness:.1,roughness:.55,side:THREE.DoubleSide}));
+canLabel.position.y=.005; canGroup.add(canLabel);
+rightGrip.add(canGroup);
+
+// 3D-панель выбора цветов и кэпов, прикреплённая к камере — видна и в VR.
+const uiCanvas = document.createElement('canvas'); uiCanvas.width=1024; uiCanvas.height=520;
+const uiCtx = uiCanvas.getContext('2d');
+const uiTexture = new THREE.CanvasTexture(uiCanvas); uiTexture.colorSpace=THREE.SRGBColorSpace;
+const uiMaterial = new THREE.MeshBasicMaterial({map:uiTexture,transparent:true,depthTest:false,depthWrite:false,side:THREE.DoubleSide});
+const uiPanel = new THREE.Mesh(new THREE.PlaneGeometry(1.24,.63),uiMaterial);
+uiPanel.position.set(0,-.34,-.92); uiPanel.renderOrder=20; camera.add(uiPanel);
+function drawPanel() {
+  const c=uiCtx,w=uiCanvas.width,h=uiCanvas.height;
+  c.clearRect(0,0,w,h);
+  c.fillStyle='rgba(7,14,20,.91)'; c.beginPath(); c.roundRect(4,4,w-8,h-8,30); c.fill();
+  c.strokeStyle='rgba(148,195,210,.45)'; c.lineWidth=3; c.stroke();
+  c.fillStyle='#f5f8fa'; c.font='800 40px Arial'; c.fillText('GRAFFITI LAB',34,58);
+  c.fillStyle='#91aab5'; c.font='22px Arial'; c.fillText('ЦВЕТ КРАСКИ  ·  ВЫБЕРИ ЛЕВЫМ КУРКОМ',34,108);
+  colors.forEach((col,i)=>{
+    const x=80+i*123,y=205;
+    c.beginPath(); c.arc(x,y,31,0,Math.PI*2); c.fillStyle=col.hex; c.fill();
+    c.lineWidth=i===selectedColor?8:3; c.strokeStyle=i===selectedColor?'#ffffff':'rgba(255,255,255,.28)'; c.stroke();
+    c.fillStyle='#dce8ec';c.font='17px Arial';c.textAlign='center';c.fillText(col.name,x,258);
+  });
+  c.textAlign='left';c.fillStyle='#91aab5';c.font='22px Arial';c.fillText('ТИП КЭПА',34,320);
+  caps.forEach((cap,i)=>{
+    const x=16+i*167,y=350;
+    c.beginPath();c.roundRect(x,y,153,75,13);c.fillStyle=i===selectedCap?'#304b58':'#15252e';c.fill();
+    c.lineWidth=i===selectedCap?4:2;c.strokeStyle=i===selectedCap?'#f35c9a':'#3b5661';c.stroke();
+    c.fillStyle='#edf4f7';c.font='bold 19px Arial';c.textAlign='center';c.fillText(cap.label,x+76,y+44);
+  });
+  c.textAlign='left';
+  c.fillStyle='#afc2ca';c.font='21px Arial';
+  const shakeText=canEquipped?`БАЛЛОН: ${shakeProgress>=5?'ГОТОВ К РАСПЫЛЕНИЮ':`ВСТРЯХНИ ${shakeProgress.toFixed(1)} / 5.0 С`}`:'B — ВЗЯТЬ БАЛЛОН';
+  c.fillText(shakeText,34,485);
+  uiTexture.needsUpdate=true;
+}
+drawPanel();
+
+const paletteUi = $('swatches');
+colors.forEach((c,i)=>{
+  const b=document.createElement('button');b.className='swatch'+(i===selectedColor?' selected':'');b.style.background=c.hex;b.title=c.name;
+  b.addEventListener('click',()=>selectColor(i));paletteUi.appendChild(b);
+});
+$('capSelect').addEventListener('change',(e)=>selectCap(caps.findIndex(x=>x.id===e.target.value)));
+function selectColor(i){selectedColor=(i+colors.length)%colors.length;[...paletteUi.children].forEach((b,j)=>b.classList.toggle('selected',j===selectedColor));drawPanel();}
+function selectCap(i){selectedCap=(i+caps.length)%caps.length;$('capSelect').value=caps[selectedCap].id;drawPanel();}
+function updateDesktopStatus(){
+  $('toolStatus').textContent=!canEquipped?'Баллон не взят':shakeProgress>=5?'Баллон готов — удерживай F для распыления':`Тряси баллон: ${shakeProgress.toFixed(1)} / 5.0 сек`;
+}
+
+function setStatus(text){statusEl.textContent=text;}
+async function checkXR(){
+  try{
+    xrSupported=!!(navigator.xr && await navigator.xr.isSessionSupported('immersive-vr'));
+    const ua=navigator.userAgent||'';
+    const questToken=/Quest\s*3/i.test(ua);
+    if(xrSupported){
+      setStatus(questToken?'Meta Quest 3 и WebXR обнаружены. Загружаю город и физические коллизии…':'Совместимый WebXR VR-сеанс обнаружен. Загружаю город и физические коллизии…');
+      startButton.textContent='ПОДГОТОВКА VR…';
+    }else{
+      setStatus('WebXR immersive-vr не найден. На Quest открой игру в Meta Quest Browser. Пока загружаю ПК-режим для проверки.');
+      startButton.textContent='ЗАГРУЗКА ПК-РЕЖИМА…';
+    }
+  }catch(err){
+    xrSupported=false;setStatus('Не удалось проверить WebXR. Проверь браузер. Загружаю ПК-режим для тестирования.');startButton.textContent='ЗАГРУЗКА ПК-РЕЖИМА…';
+  }
+}
+
+async function loadCity(){
+  try{
+    const gltf=await new Promise((resolve,reject)=>loader.load('./assets/city.glb',resolve,(p)=>{
+      if(p.total){const pct=Math.min(75,(p.loaded/p.total)*75);loadBar.style.width=pct+'%';setStatus(`Загружаю 3D-город… ${Math.round(p.loaded/p.total*100)}%`);}
+    },reject));
+    city=gltf.scene;
+    city.name='MiamiCity';
+    city.traverse((obj)=>{
+      if(obj.isMesh){
+        obj.frustumCulled=true;
+        obj.castShadow=false;obj.receiveShadow=false;
+        cityMeshes.push(obj);
+        if(obj.material){
+          const mats=Array.isArray(obj.material)?obj.material:[obj.material];
+          for(const m of mats){if(m.map)m.map.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());}
+        }
+      }
+    });
+    city.updateMatrixWorld(true);
+    mapBounds.setFromObject(city);
+    scene.add(city);
+    setStatus('Город загружен. Строю коллизии по треугольникам всей карты…');
+    loadBar.style.width='82%';
+    // Octree берёт реальные поверхности всех объектов GLB — земля, стены, здания и декорации.
+    worldOctree.fromGraphNode(city);
+    worldReady=true;
+    rig.position.copy(spawnPosition);
+    mapReady=true;
+    loadBar.style.width='100%';
+    const size=mapBounds.getSize(new THREE.Vector3());
+    setStatus(`Готово: карта ${Math.round(size.x)} × ${Math.round(size.z)} м, физика построена. ${xrSupported?'Нажми кнопку для входа в VR.':'Можно запускать ПК-режим.'}`);
+    startButton.disabled=false;
+    startButton.textContent=xrSupported?'ВОЙТИ В ИГРУ / VR':'ЗАПУСТИТЬ НА ПК';
+  }catch(err){
+    console.error(err);
+    setStatus('Не удалось загрузить assets/city.glb. Запусти игру через локальный сервер или HTTPS и проверь, что файл города находится в папке assets.');
+    startButton.disabled=true;
+    startButton.textContent='ОШИБКА ЗАГРУЗКИ';
+  }
+}
+
+function initAudio(){
+  if(audioContext)return;
+  try{
+    audioContext=new (window.AudioContext||window.webkitAudioContext)();
+    const length=audioContext.sampleRate*2;
+    const buffer=audioContext.createBuffer(1,length,audioContext.sampleRate);
+    const data=buffer.getChannelData(0);
+    for(let i=0;i<length;i++)data[i]=(Math.random()*2-1)*.55;
+    hissSource=audioContext.createBufferSource();hissSource.buffer=buffer;hissSource.loop=true;
+    const filter=audioContext.createBiquadFilter();filter.type='bandpass';filter.frequency.value=2600;filter.Q.value=.65;
+    hissGain=audioContext.createGain();hissGain.gain.value=0;
+    hissSource.connect(filter);filter.connect(hissGain);hissGain.connect(audioContext.destination);hissSource.start();
+  }catch(e){console.warn('Audio not available',e);}
+}
+function setHiss(on){if(audioContext&&hissGain){hissGain.gain.setTargetAtTime(on?.13:0,audioContext.currentTime,.045);}}
+
+async function enterVR(){
+  try{
+    // requestSession обязателен внутри клика пользователя по правилам WebXR.
+    const session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor']});
+    isVR=true;desktopMode=false;
+    camera.position.set(0,0,0);camera.rotation.set(0,0,0);
+    await renderer.xr.setSession(session);
+    session.addEventListener('end',()=>{
+      isVR=false;desktopMode=false;canEquipped=false;canGroup.visible=false;shakeProgress=0;
+      camera.position.set(0,1.65,0);startScreen.style.display='flex';$('toolbox').style.display='none';$('desktopHelp').style.display='none';$('exitHint').style.display='none';
+      setStatus('VR-сеанс завершён. Нажми кнопку, чтобы войти снова.');startButton.disabled=false;startButton.textContent='ВОЙТИ В ИГРУ / VR';
+    },{once:true});
+    startScreen.style.display='none';$('toolbox').style.display='none';$('desktopHelp').style.display='none';$('exitHint').style.display='block';
+    initAudio();
+  }catch(err){
+    console.error(err);isVR=false;
+    setStatus(`Не удалось запустить VR: ${err.message||err}. Открой игру в Meta Quest Browser по HTTPS и разреши вход в VR.`);
+  }
+}
+function startDesktop(){
+  desktopMode=true;isVR=false;camera.position.set(0,1.65,0);camera.rotation.set(0,0,0);
+  startScreen.style.display='none';$('toolbox').style.display='block';$('desktopHelp').style.display='block';
+  initAudio();
+}
+startButton.addEventListener('click',async()=>{
+  if(!mapReady)return;
+  startButton.disabled=true;
+  if(xrSupported){await enterVR();}else{startDesktop();}
+  startButton.disabled=false;
+});
+
+const sprayMaterialCache=new Map();
+function makeSprayTexture(hex){
+  if(sprayMaterialCache.has(hex))return sprayMaterialCache.get(hex);
+  const c=document.createElement('canvas');c.width=256;c.height=256;
+  const ctx=c.getContext('2d');
+  const g=ctx.createRadialGradient(128,128,8,128,128,126);
+  g.addColorStop(0,'rgba(255,255,255,.95)');g.addColorStop(.28,'rgba(255,255,255,.84)');g.addColorStop(.62,'rgba(255,255,255,.46)');g.addColorStop(.86,'rgba(255,255,255,.13)');g.addColorStop(1,'rgba(255,255,255,0)');
+  ctx.fillStyle=g;ctx.fillRect(0,0,256,256);
+  // Мелкие неравномерные точки по краям имитируют overspray, но внешний контур остаётся круглым.
+  for(let i=0;i<180;i++){
+    const angle=Math.random()*Math.PI*2;const r=54+Math.random()*70;
+    const x=128+Math.cos(angle)*r,y=128+Math.sin(angle)*r;
+    const rad=.5+Math.random()*2.6;
+    ctx.fillStyle=`rgba(255,255,255,${.05+Math.random()*.30})`;
+    ctx.beginPath();ctx.arc(x,y,rad,0,Math.PI*2);ctx.fill();
+  }
+  const texture=new THREE.CanvasTexture(c);texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=4;
+  const material=new THREE.MeshBasicMaterial({color:hex,map:texture,transparent:true,opacity:.94,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,side:THREE.DoubleSide});
+  sprayMaterialCache.set(hex,material);return material;
+}
+
+function addDecal(){
+  if(!city||!canEquipped||shakeProgress<5)return;
+  const nozzlePos=nozzle.getWorldPosition(new THREE.Vector3());
+  const q=canGroup.getWorldQuaternion(new THREE.Quaternion());
+  const direction=new THREE.Vector3(0,1,0).applyQuaternion(q).normalize();
+  sprayRaycaster.set(nozzlePos,direction);sprayRaycaster.near=.02;sprayRaycaster.far=6.2;
+  const hits=sprayRaycaster.intersectObjects(cityMeshes,false);
+  if(!hits.length)return;
+  const hit=hits[0];
+  if(String(hit.object.name).toLowerCase().includes('sea')||String(hit.object.material?.name||'').toLowerCase().includes('water'))return;
+  if(!hit.face)return;
+  const normal=hit.face.normal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld)).normalize();
+  const point=hit.point.clone().addScaledVector(normal,.012);
+  const quat=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1),normal);
+  const orientation=new THREE.Euler().setFromQuaternion(quat);
+  const cap=caps[selectedCap];
+  const spread=cap.width*(.9+Math.random()*.24);
+  try{
+    const geometry=new DecalGeometry(hit.object,point,orientation,new THREE.Vector3(spread,spread,cap.depth));
+    const decal=new THREE.Mesh(geometry,sprayMaterialCache.get(colors[selectedColor].hex)||makeSprayTexture(colors[selectedColor].hex));
+    decal.renderOrder=4;decal.frustumCulled=true;scene.add(decal);decals.push(decal);
+    while(decals.length>120){const old=decals.shift();scene.remove(old);old.geometry.dispose();}
+  }catch(err){console.warn('Decal skipped',err);}
+}
+
+// Лёгкое аэрозольное облако с мягкими круглыми частицами.
+const MAX_PARTICLES=520;
+const particleGeometry=new THREE.BufferGeometry();
+const particlePositions=new Float32Array(MAX_PARTICLES*3);
+const particleColors=new Float32Array(MAX_PARTICLES*3);
+const particleAlpha=new Float32Array(MAX_PARTICLES);
+const particleSize=new Float32Array(MAX_PARTICLES);
+particleGeometry.setAttribute('position',new THREE.BufferAttribute(particlePositions,3).setUsage(THREE.DynamicDrawUsage));
+particleGeometry.setAttribute('aColor',new THREE.BufferAttribute(particleColors,3).setUsage(THREE.DynamicDrawUsage));
+particleGeometry.setAttribute('aAlpha',new THREE.BufferAttribute(particleAlpha,1).setUsage(THREE.DynamicDrawUsage));
+particleGeometry.setAttribute('aSize',new THREE.BufferAttribute(particleSize,1).setUsage(THREE.DynamicDrawUsage));
+particleGeometry.setDrawRange(0,0);
+const particleMaterial=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.NormalBlending,vertexShader:`
+  attribute vec3 aColor; attribute float aAlpha; attribute float aSize;
+  varying vec3 vColor; varying float vAlpha;
+  void main(){vColor=aColor;vAlpha=aAlpha;vec4 mv=modelViewMatrix*vec4(position,1.0);gl_Position=projectionMatrix*mv;gl_PointSize=clamp(aSize*(340.0/max(.3,-mv.z)),2.0,72.0);}
+`,fragmentShader:`
+  varying vec3 vColor; varying float vAlpha;
+  void main(){float d=length(gl_PointCoord-vec2(.5))*2.0;float edge=1.0-smoothstep(.22,1.0,d);float core=1.0-smoothstep(0.0,.55,d);float a=vAlpha*edge*(.56+.44*core);if(a<.012)discard;gl_FragColor=vec4(vColor,a);}
+`});
+const particlePoints=new THREE.Points(particleGeometry,particleMaterial);particlePoints.frustumCulled=false;scene.add(particlePoints);
+function emitSpray(){
+  const origin=nozzle.getWorldPosition(new THREE.Vector3());
+  const q=canGroup.getWorldQuaternion(new THREE.Quaternion());
+  const dir=new THREE.Vector3(0,1,0).applyQuaternion(q).normalize();
+  const base=new THREE.Color(colors[selectedColor].hex);
+  for(let i=0;i<7;i++){
+    if(particles.length>=MAX_PARTICLES)particles.shift();
+    const spread=new THREE.Vector3((Math.random()-.5)*.13,(Math.random()-.5)*.12,(Math.random()-.5)*.13);
+    const velocity=dir.clone().add(spread).normalize().multiplyScalar(1.7+Math.random()*2.4);
+    particles.push({p:origin.clone(),v:velocity,life:.22+Math.random()*.34,max:.56,color:base.clone().multiplyScalar(.78+Math.random()*.32),size:.035+Math.random()*.075});
+  }
+}
+function updateParticles(dt){
+  let n=0;
+  for(let i=particles.length-1;i>=0;i--){
+    const p=particles[i];p.life-=dt;
+    if(p.life<=0){particles.splice(i,1);continue;}
+    p.p.addScaledVector(p.v,dt);p.v.multiplyScalar(Math.max(.2,1-dt*1.25));p.v.y-=.35*dt;
+    particlePositions[n*3]=p.p.x;particlePositions[n*3+1]=p.p.y;particlePositions[n*3+2]=p.p.z;
+    particleColors[n*3]=p.color.r;particleColors[n*3+1]=p.color.g;particleColors[n*3+2]=p.color.b;
+    particleAlpha[n]=Math.min(1,p.life/.16)*.58;particleSize[n]=p.size*(.8+.5*(1-p.life/p.max));n++;
+  }
+  particleGeometry.setDrawRange(0,n);
+  particleGeometry.attributes.position.needsUpdate=true;particleGeometry.attributes.aColor.needsUpdate=true;particleGeometry.attributes.aAlpha.needsUpdate=true;particleGeometry.attributes.aSize.needsUpdate=true;
+}
+
+function getSource(hand){
+  const session=renderer.xr.getSession();if(!session)return null;
+  for(const source of session.inputSources){if(source.handedness===hand&&source.gamepad)return source;}
+  return null;
+}
+function readStick(gamepad){
+  if(!gamepad?.axes?.length)return {x:0,y:0};
+  const a=gamepad.axes;let x=0,y=0;
+  if(a.length>=4&&(Math.abs(a[2]||0)>.08||Math.abs(a[3]||0)>.08)){x=a[2]||0;y=a[3]||0;}
+  else{x=a[0]||0;y=a[1]||0;}
+  if(Math.abs(x)<.14)x=0;if(Math.abs(y)<.14)y=0;
+  return {x,y};
+}
+function shakeUpdate(dt,now){
+  if(!canEquipped){shakeProgress=0;previousHandPos=null;previousHandVelocity.set(0,0,0);return;}
+  if(desktopMode){
+    if(keys.has('KeyR'))shakeProgress=Math.min(5,shakeProgress+dt);
+    else shakeProgress=Math.max(0,shakeProgress-dt*.8);
+    return;
+  }
+  if(!isVR||!rightController){return;}
+  const pos=rightController.getWorldPosition(new THREE.Vector3());
+  if(previousHandPos){
+    const velocity=pos.clone().sub(previousHandPos).divideScalar(Math.max(.001,dt));
+    const speed=velocity.length();
+    if(speed>.48&&previousHandVelocity.length()>.36){
+      const dot=velocity.clone().normalize().dot(previousHandVelocity.clone().normalize());
+      if(dot<-.28)lastShakePulse=now;
+    }
+    if(now-lastShakePulse<750&&speed>.22)shakeProgress=Math.min(5,shakeProgress+dt);
+    else if(now-lastShakePulse>900)shakeProgress=Math.max(0,shakeProgress-dt*.65);
+    previousHandVelocity.copy(velocity);
+  }
+  previousHandPos=pos;
+}
+
+function toggleCan(){
+  canEquipped=!canEquipped;canGroup.visible=canEquipped;shakeProgress=0;lastShakePulse=0;previousHandPos=null;previousHandVelocity.set(0,0,0);
+  if(canEquipped&&rightGrip&&!canGroup.parent)rightGrip.add(canGroup);
+  if(!canEquipped)setHiss(false);
+  drawPanel();updateDesktopStatus();
+}
+
+function handlePanelClick(){
+  if(!leftController)return;
+  const origin=leftController.getWorldPosition(new THREE.Vector3());
+  const q=leftController.getWorldQuaternion(new THREE.Quaternion());
+  const dir=new THREE.Vector3(0,0,-1).applyQuaternion(q).normalize();
+  uiRaycaster.set(origin,dir);uiRaycaster.far=2.2;
+  const hits=uiRaycaster.intersectObject(uiPanel,false);if(!hits.length)return;
+  const uv=hits[0].uv;const x=uv.x*1024;const y=(1-uv.y)*520;
+  if(y>155&&y<275){const i=Math.round((x-80)/123);if(i>=0&&i<colors.length&&Math.abs(x-(80+i*123))<48)selectColor(i);}
+  if(y>345&&y<445){const i=Math.floor((x-16)/167);if(i>=0&&i<caps.length&&x-(16+i*167)<153)selectCap(i);}
+}
+
+function updateControls(dt,now){
+  let moveX=0,moveY=0;
+  if(isVR){
+    const right=getSource('right');const left=getSource('left');
+    if(right){const stick=readStick(right.gamepad);moveX=stick.x;moveY=stick.y;
+      const buttons=right.gamepad.buttons||[];
+      const bPressed=!!buttons[4]?.pressed;const aPressed=!!buttons[3]?.pressed;
+      if(bPressed&&!rightBPrev)toggleCan();rightBPrev=bPressed;
+      rightAPrev=aPressed;
+      if(aPressed&&canEquipped&&shakeProgress>=5){
+        if(now-lastSprayAt>120){emitSpray();addDecal();lastSprayAt=now;}
+        setHiss(true);
+      }else setHiss(false);
+    }
+    if(left){
+      const stick=readStick(left.gamepad);snapCooldown=Math.max(0,snapCooldown-dt);
+      if(Math.abs(stick.x)>.72&&snapCooldown<=0){rig.rotation.y-=Math.sign(stick.x)*Math.PI/4;snapCooldown=.32;}
+      const trigger=!!left.gamepad.buttons?.[0]?.pressed;
+      if(trigger&&!leftTriggerPrev)handlePanelClick();leftTriggerPrev=trigger;
+    }
+  }else if(desktopMode){
+    moveX=(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0);
+    moveY=(keys.has('KeyS')?1:0)-(keys.has('KeyW')?1:0);
+    if(keys.has('KeyB')&&!rightBPrev){toggleCan();rightBPrev=true;}if(!keys.has('KeyB'))rightBPrev=false;
+    const spray=keys.has('KeyF')&&canEquipped&&shakeProgress>=5;
+    if(spray&&now-lastSprayAt>120){emitSpray();addDecal();lastSprayAt=now;}
+    setHiss(spray);
+  }
+  const length=Math.hypot(moveX,moveY);if(length>1){moveX/=length;moveY/=length;}
+  const forward=camera.getWorldDirection(new THREE.Vector3());forward.y=0;if(forward.lengthSq()<.0001)forward.set(0,0,-1);forward.normalize();
+  const rightVec=new THREE.Vector3().crossVectors(forward,up).normalize();
+  playerDirection.set(0,0,0).addScaledVector(rightVec,moveX).addScaledVector(forward,-moveY);
+  if(playerDirection.lengthSq()>0)playerDirection.normalize();
+  const speed=desktopMode?3.2:2.65;
+  playerVelocity.x=playerDirection.x*speed;
+  playerVelocity.z=playerDirection.z*speed;
+  if(!worldReady)return;
+  // Капсула высотой 1.7 м и радиусом 35 см сталкивается с треугольниками GLB.
+  playerCollider.start.set(rig.position.x,rig.position.y+.35,rig.position.z);
+  playerCollider.end.set(rig.position.x,rig.position.y+1.35,rig.position.z);
+  playerVelocity.y-=18*dt;
+  playerCollider.translate(playerVelocity.clone().multiplyScalar(dt));
+  playerOnFloor=false;
+  const result=worldOctree.capsuleIntersect(playerCollider);
+  if(result){
+    playerCollider.translate(result.normal.multiplyScalar(result.depth));
+    if(result.normal.y>0.52){playerOnFloor=true;playerVelocity.y=Math.max(0,playerVelocity.y);}
+    else playerVelocity.addScaledVector(result.normal,-result.normal.dot(playerVelocity));
+  }
+  rig.position.set(playerCollider.start.x,playerCollider.start.y-.35,playerCollider.start.z);
+  // Ограничение по габаритам исходной карты — нельзя уйти за пределы мира.
+  rig.position.x=THREE.MathUtils.clamp(rig.position.x,mapBounds.min.x+2,mapBounds.max.x-2);
+  rig.position.z=THREE.MathUtils.clamp(rig.position.z,mapBounds.min.z+2,mapBounds.max.z-2);
+  if(rig.position.y<mapBounds.min.y-20){rig.position.copy(spawnPosition);playerVelocity.set(0,0,0);}
+}
+
+let mouseDown=false;
+renderer.domElement.addEventListener('click',()=>{if(desktopMode&&document.pointerLockElement!==renderer.domElement)renderer.domElement.requestPointerLock?.();});
+document.addEventListener('mousemove',(e)=>{
+  if(desktopMode&&document.pointerLockElement===renderer.domElement){camera.rotation.y-=e.movementX*.0022;camera.rotation.x-=e.movementY*.0018;camera.rotation.x=THREE.MathUtils.clamp(camera.rotation.x,-1.48,1.48);}
+});
+document.addEventListener('keydown',(e)=>{
+  keys.add(e.code);
+  if(desktopMode&&e.code.startsWith('Digit')){const n=Number(e.code.slice(5));if(n>=1&&n<=8)selectColor(n-1);}
+  if(desktopMode&&e.code==='KeyQ')selectCap(selectedCap-1);
+  if(desktopMode&&e.code==='KeyE')selectCap(selectedCap+1);
+});
+document.addEventListener('keyup',(e)=>keys.delete(e.code));
+window.addEventListener('blur',()=>keys.clear());
+window.addEventListener('resize',()=>{camera.aspect=window.innerWidth/window.innerHeight;camera.updateProjectionMatrix();renderer.setSize(window.innerWidth,window.innerHeight);});
+
+function animate(){
+  const dt=Math.min(clock.getDelta(),.045);const now=performance.now();
+  if(mapReady&&(isVR||desktopMode)){
+    shakeUpdate(dt,now);
+    updateControls(dt,now);
+    if(desktopMode&&canEquipped&&keys.has('KeyF')&&shakeProgress>=5&&now-lastSprayAt>120){emitSpray();addDecal();lastSprayAt=now;}
+    updateParticles(dt);
+    if(now-lastHudAt>120){drawPanel();updateDesktopStatus();lastHudAt=now;}
+  }else updateParticles(dt);
+  renderer.render(scene,camera);
+}
+
+await checkXR();
+await loadCity();
+</script>
+</body>
+</html>
